@@ -18,7 +18,8 @@
 使用 2.5.0-dev.3 或更新的完整 Windows 安装包，可在 [Releases](https://github.com/huaxueyu1105/wechat-direct/releases) 查找，或按下文从源码构建。运行环境需要 Python 3.12 x64 和 Node.js 22 或更高版本。
 
 - **Codex** 用户解压后运行 `install.cmd`，在新对话选择“微信直连”。首次安装前正常登录微信，已有绑定可离线更新。安装器优先使用 Codex 提供的运行时。
-- **其他客户端** 在解压目录运行 `node .\mcp-config.mjs <客户端>` 生成配置。默认仅查询，明确需要发送等操作时加 `--full-access`。 [各客户端配置方法](docs/clients.md)
+- **Kimi Code、Gemini CLI、Claude 和 DeepSeek** 在解压目录运行 `node .\mcp-config.mjs <客户端>` 生成配置。默认仅查询，明确需要发送等操作时加 `--full-access`。 [各客户端配置方法](docs/clients.md)
+- **MiniMax Code 和 WorkBuddy** 可生成本地 stdio MCP 配置，检查连接并查询发布包的兼容版本。 [客户端配置与自检](docs/clients.md#minimax-code-和-workbuddy)
 
 ## 从源码构建
 

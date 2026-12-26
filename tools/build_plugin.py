@@ -66,6 +66,12 @@ catalog=bundle/'.agents/plugins';catalog.mkdir(parents=True,exist_ok=True)
 (catalog/'marketplace.json').write_text(json.dumps(market,ensure_ascii=False,indent=2),encoding='utf8')
 for name in ('install.mjs','install.cmd','mcp-config.mjs','使用说明.md'):
     shutil.copyfile(ROOT/'packaging'/name,bundle/name)
+status_package = bundle/'wechat-direct-status'
+status_package.mkdir()
+for name in ('LICENSE', 'README.md', 'plugin.json', 'mcp.json', 'mcp-status.mjs'):
+    shutil.copyfile(ROOT/'packaging/wechat-direct-status'/name, status_package/name)
+compatibility = {'targetVersion': support['clientVersion'], 'platform': support['platform']}
+(status_package/'compatibility.json').write_text(json.dumps(compatibility, indent=2)+'\n', encoding='utf8')
 shutil.copyfile(ROOT/'docs/clients.md',bundle/'其他 AI 客户端.md')
 archive=ROOT/f'release/wechat-direct-{VERSION}-windows-x64.zip'
 entries=[]
