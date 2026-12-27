@@ -51,6 +51,19 @@ py -3.12 -X utf8 tools/build_plugin.py
 
 普通图片用 `wechat_send_image`，接受不超过 20 MiB、四千万像素的静态 PNG/JPEG，不转成 GIF 或收藏表情。文件用 `wechat_send_file`，接受不超过 100 MiB 的本地文件并保留文件名与内容。这些是插件自身的保守上限。两者都需要 `recipientId`、文件绝对路径 `filePath` 和稳定 `operationKey`；发送前复制到私人缓存并核对内容。文件名或“出现一条附件消息”不足以确认成功；缺少可匹配的内容摘要时保持 `unknown`，只查询原操作。
 
+## 阅读公众号文章
+
+把微信分享的 `https://mp.weixin.qq.com/s/...` 或 `https://mp.weixin.qq.com/s?...` 文章链接交给 `wechat_article(url=...)`，即可在可公开访问时读取标题、公众号、作者、发布时间和纯文本正文。按 `nextOffset` 分页。`hasMedia` 表示正文内含图片或其他媒体。
+
+微信要求验证、登录或在客户端内访问时，可以打开文章并保存为 UTF-8 HTML，再用 `wechat_article(htmlFile=...)` 读取用户指定的本机网页。输入范围为单篇文章链接和已保存的文章网页。
+
+公众号读取支持只读 MCP 连接，无需登录本机微信。文章结果仅供当前阅读请求。自动回复继续从个人聊天工具读取会话和消息。
+
+```powershell
+node plugin/scripts/wechat.mjs article --url '<公众号文章链接>'
+node plugin/scripts/wechat.mjs article --html-file '<已保存文章的 HTML 绝对路径>'
+```
+
 ## 定时发送
 
 用 `wechat_schedule_create` 保存固定内容的任务，用 `wechat_schedules` 查看，用 `wechat_schedule_update` 暂停、恢复或取消。任务绑定账号；创建时使用稳定 UUID `taskId`，同编号重试返回原任务，不重复排程。支持文字、目录表情、普通图片和文件，不在执行时临时代拟内容。

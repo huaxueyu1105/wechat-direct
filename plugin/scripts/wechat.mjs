@@ -5,6 +5,7 @@ import {isAbsolute, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const backend = fileURLToPath(new URL('./wechat.py', import.meta.url));
+const articleBackend = fileURLToPath(new URL('./article.py', import.meta.url));
 let python;
 export function pythonPath() {
   if (python) return python;
@@ -35,8 +36,9 @@ export async function invoke(request) {
   }
   const encoded = JSON.stringify(request);
   if (Buffer.byteLength(encoded) > 128 * 1024) throw new Error('请求过大。');
+  const article = request.action === 'article';
   return new Promise((resolve, reject) => {
-    const child = spawn(pythonPath(), [backend], {windowsHide:true,stdio:['pipe','pipe','pipe'],
+    const child = spawn(pythonPath(), [article ? articleBackend : backend], {windowsHide:true,stdio:['pipe','pipe','pipe'],
       env:{...process.env,PYTHONUTF8:'1',PYTHONIOENCODING:'utf-8'}});
     child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
     let stdout = '', stderr = '', settled = false;
@@ -45,8 +47,10 @@ export async function invoke(request) {
       error ? reject(error) : resolve(result);
     };
     const timer = setTimeout(() => {
-      child.kill(); finish(new Error('插件调用超时；发送操作请先查询原操作结果，不要重发。'));
-    }, 120000);
+      child.kill();
+      if (article) finish(null, {ok:false,error:{code:'ARTICLE_TIMEOUT',message:'公众号文章读取超时。'}});
+      else finish(new Error('插件调用超时；发送操作请先查询原操作结果，不要重发。'));
+    }, article ? 20000 : 120000);
     child.stdout.on('data', chunk => {
       stdout += chunk.toString('utf8');
       if (stdout.length > 8 * 1024 * 1024) {child.kill(); finish(new Error('返回内容过大，请减少读取条数。'));}
@@ -63,10 +67,11 @@ export async function invoke(request) {
 
 export function parseArgs(args) {
   const [action, ...rest] = args;
-  const allowed = new Set(['bind','status','probe','sticker-probe','contacts','sessions','messages','poll','send','send-reply','send-image','send-file','reply-policy','stickers','sticker-source','sticker-import','send-sticker','send-status','send-close','schedule-create','schedule-list','schedule-update','schedule-run','worker-status','worker-stop','cache-status','cache-clean','cache-configure']);
+  const allowed = new Set(['bind','status','probe','sticker-probe','contacts','sessions','messages','poll','article','send','send-reply','send-image','send-file','reply-policy','stickers','sticker-source','sticker-import','send-sticker','send-status','send-close','schedule-create','schedule-list','schedule-update','schedule-run','worker-status','worker-stop','cache-status','cache-clean','cache-configure']);
   if (!allowed.has(action)) throw new Error('不支持的操作；定时任务使用 schedule-create|schedule-list|schedule-update|schedule-run。');
   let request = {action};
   const fields = {'--query':'query','--recipient':'recipientId','--limit':'limit','--cursor':'cursor',
+    '--url':'url','--html-file':'htmlFile','--max-chars':'maxChars',
     '--timeout':'timeout','--wait':'wait','--operation-key':'operationKey','--scene':'scene',
     '--sticker-id':'stickerId','--file':'filePath','--label':'label','--mode':'mode',
     '--category':'category','--offset':'offset','--refresh-favorites':'refreshFavorites','--favorite-offset':'favoriteOffset','--include-preview':'includePreview',
@@ -84,7 +89,7 @@ export function parseArgs(args) {
     if (['refreshFavorites','includePreview','reviewed','purge','includeKeys'].includes(field)) {
       if (!['true','false'].includes(value)) throw new Error('布尔参数需为 true 或 false。');
       request[field]=value==='true';
-    } else request[field]=['limit','timeout','wait','offset','favoriteOffset','maxMiB','maxAgeDays'].includes(field)?Number(value):value;
+    } else request[field]=['limit','timeout','wait','offset','maxChars','favoriteOffset','maxMiB','maxAgeDays'].includes(field)?Number(value):value;
   }
   return request;
 }
