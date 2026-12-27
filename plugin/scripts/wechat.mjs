@@ -6,6 +6,23 @@ import {fileURLToPath} from 'node:url';
 
 const backend = fileURLToPath(new URL('./wechat.py', import.meta.url));
 const articleBackend = fileURLToPath(new URL('./article.py', import.meta.url));
+const localArticleActions = new Set(['official-accounts','official-posts']);
+
+// Finish the local snapshot (including releasing its lock) before any HTTP.
+async function latestArticle(request) {
+  const {query,officialId,maxChars,offset=0} = request;
+  if (Object.keys(request).some(key=>!['action','query','officialId','maxChars','offset'].includes(key)) ||
+      (query===undefined)===(officialId===undefined) || offset!==0 ||
+      (maxChars!==undefined && (!Number.isInteger(maxChars) || maxChars<1 || maxChars>24000)))
+    return {ok:false,error:{code:'INVALID_ARGUMENT',message:'请用公众号名称或阅读编号查最新文章。续读请使用上次返回的 url。'}};
+  const page = await invoke({action:'official-posts',query,officialId,limit:1});
+  if (!page.ok) return page;
+  const card = page.result.articles[0];
+  if (!card) return {ok:false,error:{code:'OFFICIAL_NO_ARTICLES',message:'本机没有该公众号近期可读的图文推送。'}};
+  const article = await invoke({action:'article',url:card.url,maxChars});
+  if (!article.ok) article.error.details = {source:'localPush',account:page.result.account,card};
+  return article;
+}
 let python;
 export function pythonPath() {
   if (python) return python;
@@ -34,6 +51,7 @@ export async function invoke(request) {
       return {ok:true,result:request.action==='worker-status'?worker.workerStatus():worker.requestWorkerStop()};
     } catch (error) {return {ok:false,error:{code:error.code||'WORKER_CONTROL_ERROR',message:error.message}};}
   }
+  if (request.action==='article' && ('query' in request || 'officialId' in request)) return latestArticle(request);
   const encoded = JSON.stringify(request);
   if (Buffer.byteLength(encoded) > 128 * 1024) throw new Error('请求过大。');
   const article = request.action === 'article';
@@ -49,6 +67,8 @@ export async function invoke(request) {
     const timer = setTimeout(() => {
       child.kill();
       if (article) finish(null, {ok:false,error:{code:'ARTICLE_TIMEOUT',message:'公众号文章读取超时。'}});
+      else if (localArticleActions.has(request.action))
+        finish(null, {ok:false,error:{code:'OFFICIAL_TIMEOUT',message:'本机公众号查询超时。'}});
       else finish(new Error('插件调用超时；发送操作请先查询原操作结果，不要重发。'));
     }, article ? 20000 : 120000);
     child.stdout.on('data', chunk => {
@@ -68,10 +88,10 @@ export async function invoke(request) {
 export function parseArgs(args) {
   const [action, ...rest] = args;
   const allowed = new Set(['bind','status','probe','sticker-probe','contacts','sessions','messages','poll','article','send','send-reply','send-image','send-file','reply-policy','stickers','sticker-source','sticker-import','send-sticker','send-status','send-close','schedule-create','schedule-list','schedule-update','schedule-run','worker-status','worker-stop','cache-status','cache-clean','cache-configure']);
-  if (!allowed.has(action)) throw new Error('不支持的操作；定时任务使用 schedule-create|schedule-list|schedule-update|schedule-run。');
+  if (!allowed.has(action) && !localArticleActions.has(action)) throw new Error('不支持的操作；定时任务使用 schedule-create|schedule-list|schedule-update|schedule-run。');
   let request = {action};
   const fields = {'--query':'query','--recipient':'recipientId','--limit':'limit','--cursor':'cursor',
-    '--url':'url','--html-file':'htmlFile','--max-chars':'maxChars',
+    '--url':'url','--html-file':'htmlFile','--max-chars':'maxChars','--official-id':'officialId',
     '--timeout':'timeout','--wait':'wait','--operation-key':'operationKey','--scene':'scene',
     '--sticker-id':'stickerId','--file':'filePath','--label':'label','--mode':'mode',
     '--category':'category','--offset':'offset','--refresh-favorites':'refreshFavorites','--favorite-offset':'favoriteOffset','--include-preview':'includePreview',

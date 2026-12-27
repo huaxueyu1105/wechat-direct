@@ -1,12 +1,12 @@
 # 微信直连 / wechat-direct
 
-面向 Windows x64 的本机微信 MCP 插件，支持 Codex、Kimi Code、Gemini CLI、Claude Desktop、Claude Code，以及通过 OpenCode 或 Claude Code 使用 DeepSeek。通过本机数据库读取联系人、会话和消息，通过原生驱动按授权发送文字、表情、普通图片和文件，并支持本地定时任务。保留当前个人账号和聊天记录。
+面向 Windows x64 的本机微信 MCP 插件，支持 Codex、Kimi Code、Gemini CLI、Claude Desktop、Claude Code，以及通过 OpenCode 或 Claude Code 使用 DeepSeek。支持按名称查询公众号推送并阅读公开文章，通过本机数据库读取联系人、会话和消息，通过原生驱动按授权发送文字、表情、普通图片和文件，并支持本地定时任务。保留当前个人账号和聊天记录。
 
 当前开发版 **2.5.0-dev.3**，适配微信 **4.2.0.13**。项目采用 [MIT 许可证](LICENSE)，第三方组件保留各自许可证，见 [第三方说明](THIRD_PARTY_NOTICES.md)。这是独立项目，与腾讯或微信官方没有隶属关系。
 
 ## 当前状态
 
-- 25 个 MCP 工具，支持普通图片、文件、定时任务、显式账号绑定、人工核对后的状态关闭、执行器控制与缓存管理。
+- 28 个 MCP 工具，支持普通图片、文件、定时任务、显式账号绑定、人工核对后的状态关闭、执行器控制与缓存管理。
 - 109 个内置表情编码；单个图片/动图只从当前账号添加目录同步，并核对目录成员和原始摘要。
 - 发送使用稳定 `operationKey` 防止重复提交。`unknown` / `submitted` 结果需查询原操作；`confirmed` 表示匹配到新的服务器记录，不代表已读。
 - 微信核心文件摘要和账号绑定不匹配时拒绝操作。每个微信进程首次文字、表情、图片或文件提交前，分别执行不发送的对象准备检查。
@@ -53,13 +53,23 @@ py -3.12 -X utf8 tools/build_plugin.py
 
 ## 阅读公众号文章
 
-把微信分享的 `https://mp.weixin.qq.com/s/...` 或 `https://mp.weixin.qq.com/s?...` 文章链接交给 `wechat_article(url=...)`，即可在可公开访问时读取标题、公众号、作者、发布时间和纯文本正文。按 `nextOffset` 分页。`hasMedia` 表示正文内含图片或其他媒体。
+在适配的微信客户端登录并绑定后，可以直接说“读一下某某公众号最新一篇文章”或“列出某某公众号最近五篇推送”。插件只在收到阅读请求时查询本机已同步的图文。
 
-微信要求验证、登录或在客户端内访问时，可以打开文章并保存为 UTF-8 HTML，再用 `wechat_article(htmlFile=...)` 读取用户指定的本机网页。输入范围为单篇文章链接和已保存的文章网页。
+| 需求 | 工具 | 结果 |
+| --- | --- | --- |
+| 找到公众号 | `wechat_official_accounts(query="名称片段")` | 按名称、微信号或备注查找。可省略搜索词分页浏览。重名时用核实过的 `officialId` 选择 |
+| 看近期推送 | `wechat_official_posts(query="公众号全名", limit=5)` | 在最近 50 条本机图文推送中按时间倒序列出文章。同一推送保留原顺序，返回标题、可用摘要、发布时间和公开链接 |
+| 直接读最新文章 | `wechat_article(query="公众号全名")` | 取最新可识别图文的首篇，访问公开文章页提取正文。重名时将 `query` 换成 `officialId` |
+| 阅读指定文章 | `wechat_article(url="https://mp.weixin.qq.com/s/...")` | 无需本机微信登录。返回标题、公众号、作者、发布时间和纯文本正文。用同一链接和 `offset=nextOffset` 续读 |
 
-公众号读取支持只读 MCP 连接，无需登录本机微信。文章结果仅供当前阅读请求。自动回复继续从个人聊天工具读取会话和消息。
+目录和推送列表都支持 `limit`（1 至 50）和 `offset`，下一页位置见 `nextOffset`。本机未同步的历史文章不会出现在列表里。微信要求验证或登录时会返回 `ARTICLE_ACCESS_REQUIRED`。按名称或编号阅读时，`error.details.card` 仍提供本机推送信息，其中的 `summary` 仅为摘要。也可以用 `wechat_article(htmlFile=...)` 读取用户保存的 UTF-8 HTML。图片、音视频等媒体只标记为 `hasMedia`。
+
+三个工具都支持只读 MCP 连接。查目录和推送不联网，读取公开正文前先释放本机数据锁，只向微信文章站点请求经过筛选的 HTTPS 链接。公众号阅读不改变已读状态，不推进聊天轮询游标，不创建发送或定时任务。代拟回复和语境表情会拦截公众号收件人。
 
 ```powershell
+node plugin/scripts/wechat.mjs official-accounts --query '名称片段'
+node plugin/scripts/wechat.mjs official-posts --official-id '<目录返回的 officialId>' --limit 5
+node plugin/scripts/wechat.mjs article --query '公众号全名'
 node plugin/scripts/wechat.mjs article --url '<公众号文章链接>'
 node plugin/scripts/wechat.mjs article --html-file '<已保存文章的 HTML 绝对路径>'
 ```

@@ -12,7 +12,7 @@ test('MCP exposes the versioned reply tools with correct read and write annotati
   assert.equal(child.status,0,child.stderr);
   const [initialized,listed]=child.stdout.trim().split(/\r?\n/).map(JSON.parse);
   assert.equal(initialized.result.serverInfo.version,version);
-  assert.equal(listed.result.tools.length,26);
+  assert.equal(listed.result.tools.length,28);
   const tools=Object.fromEntries(listed.result.tools.map(x=>[x.name,x]));
   assert.equal(tools.wechat_stickers.annotations.openWorldHint,true);
   assert.equal(tools.wechat_sticker_source.annotations.readOnlyHint,true);
@@ -23,7 +23,14 @@ test('MCP exposes the versioned reply tools with correct read and write annotati
   assert.equal(tools.wechat_reply_policy.annotations.readOnlyHint,true);
   assert.deepEqual(tools.wechat_article.annotations,
     {readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:true});
-  assert.deepEqual(tools.wechat_article.inputSchema.oneOf,[{required:['url']},{required:['htmlFile']}]);
+  assert.deepEqual(tools.wechat_article.inputSchema.oneOf,
+    ['url','htmlFile','query','officialId'].map(key=>({required:[key]})));
+  for (const name of ['wechat_official_accounts','wechat_official_posts']) {
+    assert.deepEqual(tools[name].annotations,
+      {readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false});
+    assert.equal(tools[name].inputSchema.properties.limit.maximum,50);
+    assert.equal(tools[name].inputSchema.properties.recipientId,undefined);
+  }
   for (const name of ['wechat_send_text','wechat_send_reply','wechat_send_sticker','wechat_send_image','wechat_send_file']) {
     assert.equal(tools[name].annotations.readOnlyHint,false);
     assert.equal(tools[name].annotations.openWorldHint,true);

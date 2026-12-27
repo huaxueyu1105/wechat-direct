@@ -28,6 +28,7 @@ from favorite_source import favorite_records,fetch_favorite
 from scheduler import Scheduler,ScheduleError
 from media import inspect_file,stage_file,verify_staged,receipt_metadata,receipt_matches as media_receipt_matches
 import cache_policy
+import official
 
 VERSION=json.loads((ROOT/'plugin.json').read_text(encoding='utf8'))['version']
 
@@ -170,6 +171,7 @@ class WeChat:
         return {'ready':True,'pluginVersion':VERSION,'clientVersion':self.support['clientVersion'],
             'accountId':live['accountId'],'pid':live['pid'],'transport':'direct-only',
             'capabilities':['contacts','sessions','read_messages','poll_messages','send_text','send_reply','reply_policy','stickers','sticker_source','sticker_import','send_sticker','send_status','schedule_create','schedules','schedule_update',
+                            'official_accounts','official_posts','article',
                             *['send_'+kind for kind in ('image','file') if self.support.get('mediaCapabilities',{}).get(kind) is True]],
             'messageSource':'read-only local database and WAL','automaticReplies':False,'replyPolicy':policy_info(),
             'nativeValidation':self.support.get('nativeValidation',{}),'preflightBeforeFirstSubmission':self.support.get('preflightBeforeFirstSubmission',False),
@@ -554,6 +556,7 @@ class WeChat:
 
 def dispatch(service,request):
     action=request.get('action')
+    if action in ('official-accounts','official-posts'):return official.read(service,request)
     if action=='cache-status':return cache_policy.status(service.data)
     if action=='cache-clean':return cache_policy.clean(service.data,request.get('purge',False),request.get('includeKeys',False))
     if action=='cache-configure':return cache_policy.configure(service.data,request.get('maxMiB'),request.get('maxAgeDays'))
@@ -568,7 +571,9 @@ def dispatch(service,request):
         return service.stickers(request.get('query',''),request.get('scene'),request.get('limit',12),request.get('includePreview',False),
             request.get('category','all'),request.get('offset',0),request.get('refreshFavorites',False),request.get('favoriteOffset',0))
     if action=='sticker-import':return service.sticker_import(request.get('filePath'),request.get('label'),request.get('scenes'),request.get('stickerId'))
-    if action=='send-sticker':return service.send_sticker(request.get('recipientId'),request.get('stickerId'),request.get('operationKey'),request.get('scene','serious'),request.get('mode','contextual'),request.get('wait',15))
+    if action=='send-sticker':
+        if request.get('mode','contextual')=='contextual':official.check_reply_target(service,request.get('recipientId'))
+        return service.send_sticker(request.get('recipientId'),request.get('stickerId'),request.get('operationKey'),request.get('scene','serious'),request.get('mode','contextual'),request.get('wait',15))
     if action=='contacts':return service.contacts(request.get('query'))
     if action=='sessions':return {'sessions':service.reader().get_sessions(max(1,min(int(request.get('limit',30)),200)))}
     if action=='messages':return service.messages(request.get('recipientId'),request.get('limit',30))
@@ -578,6 +583,7 @@ def dispatch(service,request):
         return service.send_media(action[5:],request.get('recipientId'),request.get('filePath'),request.get('operationKey'),request.get('wait',15),request.get('fileSha256'))
     if action=='send-reply':
         scene=request.get('scene','serious');decision(scene,[])
+        official.check_reply_target(service,request.get('recipientId'))
         return service.send(request.get('recipientId'),request.get('text'),request.get('operationKey'),request.get('wait',15),scene)
     if action=='send-status':return service.send_status(request.get('operationKey'),request.get('wait',0))
     if action=='send-close':return service.close_send(request.get('operationKey'),request.get('reviewed',False))

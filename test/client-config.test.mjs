@@ -38,10 +38,12 @@ for (const [client, ...options] of [['kimi'], ['gemini'], ['claude-desktop'], ['
     const [hello, listed, blocked] = requests(command, args, env, [init('2025-11-25'), initialized, list,
       {id:3, method:'tools/call', params:{name:'wechat_send_text', arguments:{}}}]);
     assert.equal(hello.result.protocolVersion, '2025-11-25');
-    assert.equal(listed.result.tools.length, 12);
+    assert.equal(listed.result.tools.length, 14);
     assert.ok(listed.result.tools.every(tool => tool.annotations.readOnlyHint));
     assert.ok(listed.result.tools.some(tool => tool.name === 'wechat_messages'));
     assert.ok(listed.result.tools.some(tool => tool.name === 'wechat_article'));
+    assert.ok(listed.result.tools.some(tool => tool.name === 'wechat_official_accounts'));
+    assert.ok(listed.result.tools.some(tool => tool.name === 'wechat_official_posts'));
     assert.equal(blocked.error.code, -32602);
   });
 }
@@ -51,7 +53,7 @@ test('external full-access config discovers all tools over the legacy protocol',
   const {command, args, env} = config.mcpServers.wechat_direct;
   const [hello, listed] = requests(command, args, env, [init('2024-11-05'), initialized, list]);
   assert.equal(hello.result.protocolVersion, '2024-11-05');
-  assert.equal(listed.result.tools.length, 26);
+  assert.equal(listed.result.tools.length, 28);
   assert.ok(listed.result.tools.some(tool => tool.name === 'wechat_schedule_create'));
 });
 
